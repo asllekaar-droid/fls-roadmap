@@ -4,7 +4,7 @@ on:
   schedule:
     # New York 00:00; active UTC slot follows DST.
     # Saturday sends MC + upcoming Monday WC Q1.
-    # Other midnight runs preserve existing monthly boundary checks.
+    # Monthly outlook is due only on Saturday before a new MC Q1.
     - cron: '0 4 * * *'
     - cron: '0 5 * * *'
     # New York Monday-Thursday 15:00: next day's WC Q2/Q3/Q4/X.
@@ -15,11 +15,6 @@ on:
     - cron: '15 5 * * *'
     - cron: '15 19 * * 1-4'
     - cron: '15 20 * * 1-4'
-    # Preserve monthly/3M boundary reports at the new Sunday 18:00 MC anchor.
-    - cron: '0 22 * * 0'
-    - cron: '0 23 * * 0'
-    - cron: '15 22 * * 0'
-    - cron: '15 23 * * 0'
   workflow_dispatch:
     inputs:
       mode:
@@ -107,10 +102,8 @@ jobs:
               if target_hour == 15:
                   reports.append(('daily', (local.date() + timedelta(days=1)).isoformat()))
               else:
-                  from roadmap import quarters
-                  before = quarters(local - timedelta(seconds=1))['MC']
-                  after = quarters(local)['MC']
-                  if before in (4, 0) and after != before:
+                  from roadmap import monthly_report_due
+                  if monthly_report_due(local):
                       reports.append(('monthly', local.date().isoformat()))
                   if target_hour == 0 and local.weekday() == 5:
                       reports.append(('weekly', local.date().isoformat()))
@@ -145,3 +138,4 @@ jobs:
           path: output/*.png
           if-no-files-found: ignore
           retention-days: 14
+

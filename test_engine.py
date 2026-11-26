@@ -52,7 +52,7 @@ class TimeEngineTests(unittest.TestCase):
         self.assertFalse(rows[1]['next_only'])
     def test_month_anchor(self):
         self.assertEqual(month_anchor(date(2026,10,1)),at(date(2026,10,4)))
-        self.assertEqual(quarters(at(date(2026,10,4))-timedelta(seconds=1))['MC'],0)
+        self.assertEqual(quarters(at(date(2026,10,4))-timedelta(seconds=1))['MC'],4)
         self.assertEqual(quarters(at(date(2026,10,4)))['MC'],1)
         self.assertEqual(quarters(at(date(2026,10,11)))['MC'],2)
         self.assertEqual(month_anchor(date(2026,6,1)),at(date(2026,6,7)))
@@ -78,5 +78,21 @@ class TimeEngineTests(unittest.TestCase):
             self.assertEqual([r['start'].hour for r in rows],[18,0,6,12])
             self.assertEqual([r['q'] for r in rows],[1,2,3,4])
 
+    def test_month_runs_until_next_q1_including_x(self):
+        self.assertEqual(roadmap.active_month_anchor(at(date(2026,7,1))),at(date(2026,6,7)))
+        self.assertEqual(quarters(at(date(2026,7,1)))['MC'],4)
+        self.assertEqual(quarters(at(date(2026,7,5)))['MC'],1)
+        self.assertEqual(quarters(at(date(2026,11,29)))['MC'],0)
+        self.assertEqual(quarters(at(date(2026,12,1)))['MC'],0)
+        self.assertEqual(roadmap.active_month_anchor(at(date(2026,12,6))-timedelta(seconds=1)),at(date(2026,11,1)))
+        self.assertEqual(quarters(at(date(2026,12,6)))['MC'],1)
+
+    def test_monthly_report_saturday_only(self):
+        for day in [date(2026,10,3),date(2026,10,31),date(2026,12,5)]:
+            self.assertTrue(roadmap.monthly_report_due(at(day,0)))
+        for day in [date(2026,11,28),date(2026,12,1),date(2026,12,6)]:
+            self.assertFalse(roadmap.monthly_report_due(at(day,0)))
+
 if __name__=='__main__':unittest.main()
+
 
