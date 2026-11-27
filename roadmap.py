@@ -239,6 +239,13 @@ class Canvas:
                    (pair(q) if status else '',16,NAVY,False),
                    (fmt(start),18,NAVY,False),(fmt(item.get('end',start+timedelta(hours=hours))),18,NAVY,False)]
             offsets=[-110,-64,-15,24,58,88,115]
+        lines = [line for line in lines
+                 if line[0] not in ('S3', 'S6', 'S9') and ' + ' not in line[0]]
+        offsets = ([-105, -35, 15, 75, 110] if r > 220
+                   else [-85, -25, 15, 65, 95])
+        if not status:
+            offsets = ([-120, -70, -10, 30, 85, 120] if r > 220
+                       else [-100, -55, -5, 30, 75, 105])
         for (t,s,c,b),off in zip(lines,offsets):
             # Fit line to circle chord at its lowest glyph edge, with margin.
             import math
@@ -249,6 +256,9 @@ class Canvas:
             self.text(x,y+off,t,s,c,b,True)
 
     def card(self,x,y,w,lines,q):
+        import re
+        lines = [re.sub(r' / S[369](?= /|$)', '', line)
+                 for line in lines if ' = ' not in line]
         h=168;col=COLORS[q]
         self.d.rounded_rectangle((x+5,y+8,x+w+5,y+h+8),24,fill='#DFEAEE')
         self.d.rounded_rectangle((x,y,x+w,y+h),24,fill='#F9FCFD',outline=col,width=2)
@@ -280,10 +290,10 @@ def daily(day,path):
         cy=y+rh/2;c.arrow([(595,(350+height-160)//2),(660,(350+height-160)//2),(660,cy),(752,cy)])
         c.circle(920,cy,168,item)
         for i,hit in enumerate(item['hits']):
-            sy=cy-len(item['hits'])*185/2+i*185
+            sy=cy-84 if len(item['hits']) == 1 else cy-len(item['hits'])*185/2+i*185
             st=hit['start'];en=st+timedelta(minutes=90);ne=en+timedelta(minutes=90);q=hit['q'];nq=q%4+1
             nd=quarters(en)['DC']
-            c.arrow([(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
+            c.arrow([(1088,cy),(1240,cy)] if len(item['hits']) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             label=f"90m Q{q} / {hit['s']}"+(' / PREV DAY' if hit.get('carry_in') else '')
             prev=f'Q{q-1}' if q>1 else 'prev Q4'
             c.card(1240,sy,1440,[label,f'SSMT 90m ({prev}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M'),
@@ -322,8 +332,8 @@ def weekly(day,path):
         title=(w['start'].date()+timedelta(days=1)).strftime('%a')+f" | WC Q{w['q']}"
         c.circle(920,cy,168,w,title=title)
         for i,dc in enumerate(dcs):
-            sy=cy-len(dcs)*210/2+i*210;st=dc['start'];en=st+timedelta(hours=6);ne=en+timedelta(hours=6);q=dc['q'];nq=q%4+1
-            c.arrow([(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
+            sy=cy-84 if len(dcs) == 1 else cy-len(dcs)*210/2+i*210;st=dc['start'];en=st+timedelta(hours=6);ne=en+timedelta(hours=6);q=dc['q'];nq=q%4+1
+            c.arrow([(1088,cy),(1240,cy)] if len(dcs) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             prevq=f'Q{q-1}' if q>1 else 'prev Q4'
             c.card(1240,sy,1440,[f"DC Q{q} / {dc['s']}",f'SSMT DC ({prevq}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M'),' + '.join(map(str,dc['values']))+' = '+str(sum(dc['values']))],q)
         y+=rh
@@ -373,10 +383,10 @@ def monthly(day,path):
         if not hits:
             c.text(1250,cy,'No primary S3 / S6 / S9 WC in this MC week.',25,MUTED)
         for i,wc in enumerate(hits):
-            sy=cy-len(hits)*205/2+i*205
+            sy=cy-84 if len(hits) == 1 else cy-len(hits)*205/2+i*205
             st=wc['start'];en=st+timedelta(days=1);ne=en+timedelta(days=1);q=wc['q'];nq=q+1 if q<4 else 0
             dayname=(st.date()+timedelta(days=1)).strftime('%a')
-            c.arrow([(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
+            c.arrow([(1088,cy),(1240,cy)] if len(hits) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             left=f'Q{q-1}' if q>1 else 'prev X'
             c.card(1240,sy,1440,[f"{dayname} / WC Q{q} / {wc['s']}",f'SSMT WC ({left}~Q{q})',fmt(st)+' – '+fmt(en),' + '.join(map(str,wc['values']))+' = '+str(sum(wc['values']))],q)
         y+=rh
@@ -428,6 +438,7 @@ def main():
         deliver(path,roadmap_caption(mode,day),send)
 
 if __name__=='__main__':main()
+
 
 
 
