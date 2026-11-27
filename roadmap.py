@@ -11,6 +11,28 @@ NY = ZoneInfo('America/New_York')
 TEHRAN = ZoneInfo('Asia/Tehran')
 COLORS = {0:'#607888',1:'#7B8490',2:'#C34A53',3:'#16876B',4:'#2465CD'}
 NAVY, MUTED, LINE = '#0D2F5A', '#607888', '#91AFBD'
+SXN_HIERARCHY = ('4Y', '3M', 'MC', 'WC', 'DC', '90m', 'Macro', 'Nano', 'Pico')
+
+
+def sxn_inputs(kind, quarter_map):
+    """Select distinct valid cycles from the target upward, stopping at 4Y.
+
+    A target in QX cannot have its own SXn. Zero remains only the existing
+    time engine's QX representation and is never included in the sum.
+    Return HTF-to-LTF order for the existing classifier and report consumers.
+    """
+    index = SXN_HIERARCHY.index(kind)
+    if quarter_map.get(kind) not in (1, 2, 3, 4):
+        return [], []
+    selected = []
+    for cycle in reversed(SXN_HIERARCHY[:index + 1]):
+        q = quarter_map.get(cycle)
+        if q in (1, 2, 3, 4):
+            selected.append((cycle, q))
+        if len(selected) == 3:
+            selected.reverse()
+            return [cycle for cycle, _ in selected], [q for _, q in selected]
+    return [], []
 
 
 def at(day, hour=18):
@@ -61,7 +83,7 @@ def quarters(st):
 
 
 def classify(values, own):
-    if own == 0:
+    if own not in (1,2,3,4) or len(values) != 3 or any(q not in (1,2,3,4) for q in values):
         return ''
     total = sum(values)
     if total in (3,6,9):
@@ -72,10 +94,9 @@ def classify(values, own):
 def state(kind, st, own=None):
     qs = quarters(st)
     q = qs[kind] if own is None else own
-    keys = {'3M':['3M','4Y','16Y'],'MC':['4Y','3M','MC'],
-            'WC':['3M','MC','WC'],'DC':['MC','WC','DC']}
-    vals = [qs[k] for k in keys[kind]] if kind in keys else [qs['WC'], qs['DC'], q]
-    return {'kind':kind, 'q':q, 'values':vals, 's':classify(vals,q), 'start':st}
+    qs[kind] = q
+    cycles, vals = sxn_inputs(kind, qs)
+    return {'kind':kind, 'q':q, 'values':vals, 'cycles':cycles, 's':classify(vals,q), 'start':st}
 
 
 def day_data(day):
@@ -438,6 +459,7 @@ def main():
         deliver(path,roadmap_caption(mode,day),send)
 
 if __name__=='__main__':main()
+
 
 
 

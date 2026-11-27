@@ -42,9 +42,9 @@ class TimeEngineTests(unittest.TestCase):
     def test_friday_reference(self):
         root, rows = day_data(date(2026,10,16))
         self.assertEqual(root['q'],0)
-        self.assertEqual([(r['q'],r['s']) for r in rows],[(1,'S3'),(2,''),(3,''),(4,'S6')])
+        self.assertEqual([(r['q'],r['s']) for r in rows],[(1,''),(2,''),(3,'S9'),(4,'')])
         hits=[(r['q'],h['q'],h['s']) for r in rows for h in r['hits'] if not h.get('carry_in')]
-        self.assertEqual(hits,[(1,2,'S3'),(2,1,'S3'),(2,4,'S6'),(3,3,'S6'),(4,2,'S6')])
+        self.assertEqual(hits,[(1,3,'S6'),(2,2,'S6'),(3,1,'S6'),(3,4,'S9'),(4,3,'S9')])
     def test_wednesday_reference(self):
         root,rows=day_data(date(2026,10,14))
         self.assertEqual(root['s'],'S9')
@@ -67,7 +67,7 @@ class TimeEngineTests(unittest.TestCase):
         self.assertEqual([r['s'] for r in rows],['','S6','',''])
         self.assertFalse(rows[2]['next_only'])
     def test_zero_class_and_yearly(self):
-        self.assertEqual(classify([2,0,1],1),'S3')
+        self.assertEqual(classify([2,0,1],1),'')
         self.assertEqual(classify([4,2,0],0),'')
         self.assertEqual(classify([4,4,4],4),'S3')
         self.assertEqual(quarters(at(date(2026,4,1)))['3M'],2)
@@ -93,6 +93,47 @@ class TimeEngineTests(unittest.TestCase):
         for day in [date(2026,11,28),date(2026,12,1),date(2026,12,6)]:
             self.assertFalse(roadmap.monthly_report_due(at(day,0)))
 
+    def test_dynamic_skip_examples_and_table(self):
+        base = {'4Y':4,'3M':2,'MC':4,'WC':1,'DC':3,'90m':2}
+        for mc,wc,dc_cycles,ninety_cycles in [
+            (4,1,['MC','WC','DC'],['WC','DC','90m']),
+            (4,0,['3M','MC','DC'],['MC','DC','90m']),
+            (0,1,['3M','WC','DC'],['WC','DC','90m']),
+            (0,0,['4Y','3M','DC'],['3M','DC','90m'])]:
+            qs=dict(base,MC=mc,WC=wc)
+            for target,expected in [('DC',dc_cycles),('90m',ninety_cycles)]:
+                cycles,values=roadmap.sxn_inputs(target,qs)
+                self.assertEqual(cycles,expected)
+                self.assertEqual(values,[qs[k] for k in expected])
+        _,values=roadmap.sxn_inputs('DC',dict(base,MC=0,WC=0))
+        self.assertEqual(classify(values,3),'S9')
+        _,values=roadmap.sxn_inputs('90m',dict(base,WC=0))
+        self.assertEqual(classify(values,2),'S9')
+
+    def test_hierarchy_limits_target_x_and_nested_skips(self):
+        qs=dict.fromkeys(roadmap.SXN_HIERARCHY,0)
+        qs.update({'4Y':4,'3M':2,'Pico':3})
+        self.assertEqual(roadmap.sxn_inputs('Pico',qs),(['4Y','3M','Pico'],[4,2,3]))
+        self.assertEqual(roadmap.sxn_inputs('Nano',qs),([],[]))
+        self.assertEqual(roadmap.sxn_inputs('3M',qs),([],[]))
+        self.assertEqual(roadmap.sxn_inputs('4Y',qs),([],[]))
+        qs['4Y']=0
+        qs['16Y']=4  # Must not extend above 4Y.
+        self.assertEqual(roadmap.sxn_inputs('Pico',qs),([],[]))
+        self.assertEqual(classify([1,2],2),'')
+
+    def test_shared_state_on_friday_and_mc_x(self):
+        for day in [date(2026,10,16),date(2026,11,30),date(2026,12,4)]:
+            root,rows=day_data(day)
+            for item in [root]+rows+[h for row in rows for h in row['hits']]:
+                if item['s']:
+                    self.assertEqual(len(set(item['cycles'])),3)
+                    self.assertEqual(len(item['values']),3)
+                    self.assertTrue(all(q in (1,2,3,4) for q in item['values']))
+                    self.assertEqual(item['cycles'][-1],item['kind'])
+                    self.assertEqual(item['s'],classify(item['values'],item['q']))
+
 if __name__=='__main__':unittest.main()
+
 
 
