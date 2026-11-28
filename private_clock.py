@@ -52,80 +52,147 @@ def report_specs(day):
 
 
 def render(spec, path):
-    w,h = 1400,1700
-    im = Image.new('RGB',(w,h),'#06081B')
-    d = ImageDraw.Draw(im)
-    # Subtle radial navy / violet background.
+    """Reference-matched portrait dial; geometry and labels remain data-driven."""
+    w,h=1420,1776
+    im=Image.new('RGBA',(w,h))
+    pixels=im.load()
+    # Violet illumination from above, navy illumination at the lower corners.
     for y in range(h):
-        t = max(0,1-abs(y-750)/1000)
-        d.line((0,y,w,y),fill=(6+int(t*7),8+int(t*5),27+int(t*17)))
-    def text(x,y,label,size=26,color='#F4F5FF',bold=False,center=True,maxwidth=None):
-        f=ImageFont.truetype(BOLD if bold else FONT,size)
+        for x in range(w):
+            top=math.exp(-(((x-700)/420)**2+((y+20)/340)**2))
+            edge=math.exp(-(((x-1440)/700)**2+((y-1650)/500)**2))
+            pixels[x,y]=(int(3+23*top+5*edge),int(4+13*top+8*edge),int(20+53*top+19*edge),255)
+    d=ImageDraw.Draw(im)
+    mono='/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
+    def text(x,y,label,size=25,color='#F2F2FF',bold=False,font=None,maxwidth=None):
+        f=ImageFont.truetype(font or (BOLD if bold else FONT),size)
         while maxwidth and d.textlength(label,font=f)>maxwidth and size>12:
-            size-=1;f=ImageFont.truetype(BOLD if bold else FONT,size)
-        d.text((x,y),label,font=f,fill=color,anchor='mm' if center else 'lm')
-    text(80,85,'FLS.TRADE',33,bold=True,center=False)
-    # Right aligned badge.
-    d.rectangle((1060,65,1390,110),fill='#10102A')
-    text(1220,86,'PRIVATE OUTLOOK',18,color='#9B9CC6')
-    text(700,200,spec['day'].strftime('%A  /  %d %B %Y').upper(),23,color='#B1A9EB')
-    text(700,260,spec['title'],38,bold=True)
-    text(700,315,spec['subtitle'],24,color='#939AB4')
-    cx,cy=700,915
-    inner,outer=350,455
-    n=len(spec['segments'])
+            size-=1;f=ImageFont.truetype(font or (BOLD if bold else FONT),size)
+        d.text((x,y),label,font=f,fill=color,anchor='mm')
+    def spaced(x,y,label,size=18,color='#A9A1DC',spacing=5):
+        f=ImageFont.truetype(mono,size)
+        widths=[d.textlength(ch,font=f) for ch in label]
+        cursor=x-(sum(widths)+spacing*(len(label)-1))/2
+        for ch,width in zip(label,widths):
+            d.text((cursor,y),ch,font=f,fill=color,anchor='lm');cursor+=width+spacing
+    # Small brand mark and rounded report badge match the reference layout.
+    d.polygon([(80,73),(136,73),(136,111),(119,111),(119,91),(105,99),(105,119),(92,127),(92,85),(80,93)],fill='#8070FF')
+    text(266,99,'FLS.TRADE',31,bold=True)
+    d.rounded_rectangle((1002,72,1340,130),29,fill='#12102F',outline='#3E326D',width=2)
+    badge={'daily':'DAILY H/L FORECAST','weekly':'WEEKLY H/L FORECAST'}.get(spec['key'],f"{spec['title'].split(' HIGH')[0]} H/L")
+    spaced(1170,101,badge,15,spacing=2)
+    spaced(710,215,spec['day'].strftime('%A · %d %B %Y').upper(),19,spacing=6)
+    subtitle={'daily':'The high or low of the day forms in',
+              'weekly':'The high or low of the week forms in'}.get(spec['key'],
+              f"The high or low of {spec['title'].split(' HIGH')[0]} forms in")
+    parts=subtitle.partition('high or low')
+    fonts=[ImageFont.truetype(FONT,33),ImageFont.truetype(BOLD,33),ImageFont.truetype(FONT,33)]
+    widths=[f.getlength(part) for f,part in zip(fonts,parts)]
+    cursor=710-sum(widths)/2
+    for part,f,width in zip(parts,fonts,widths):
+        d.text((cursor,274),part,font=f,fill='#ECEBFA' if part=='high or low' else '#AAA6C7',anchor='lm')
+        cursor+=width
+    cx,cy=710,992
+    inner,outer=366,468
     def xy(radius,angle):
         a=math.radians(angle)
         return cx+radius*math.cos(a),cy+radius*math.sin(a)
-    # Outer dial with five-minute-style ticks, label boundaries on four-quarter clocks.
-    d.ellipse((cx-515,cy-515,cx+515,cy+515),outline='#292B48',width=2)
-    for i in range(80):
-        a=-90+i*4.5
-        d.line([xy(492 if i%5 else 480,a),xy(506,a)],fill='#4D4D6B' if i%5==0 else '#25273E',width=3 if i%5==0 else 2)
-    glow=Image.new('RGBA',im.size)
-    gd=ImageDraw.Draw(glow)
-    def wedge(draw,r1,r2,a,b,fill,outline=None):
-        points=[xy(r2,a+(b-a)*j/100) for j in range(101)]
-        points += [xy(r1,b-(b-a)*j/100) for j in range(101)]
+    def wedge(draw,r1,r2,a,b,fill):
+        points=[xy(r2,a+(b-a)*j/120) for j in range(121)]
+        points += [xy(r1,b-(b-a)*j/120) for j in range(121)]
         draw.polygon(points,fill=fill)
-        if outline: draw.line(points+[points[0]],fill=outline,width=2)
+    def rgb(col):
+        return tuple(int(col[i:i+2],16) for i in (1,3,5))
+    n=len(spec['segments'])
+    glow=Image.new('RGBA',im.size);gd=ImageDraw.Draw(glow)
     for i,item in enumerate(spec['segments']):
-        a,b=-90+360*i/n+1,-90+360*(i+1)/n-1
         if item['selected']:
-            wedge(gd,inner-8,outer+8,a,b,PALETTE[item['q']])
-    im=Image.alpha_composite(im.convert('RGBA'),glow.filter(ImageFilter.GaussianBlur(22)))
+            wedge(gd,inner-4,outer+5,-90+i*360/n+1,-90+(i+1)*360/n-1,PALETTE[item['q']])
+    im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(19)))
     d=ImageDraw.Draw(im)
+    # Fine concentric rings and radial gradations give the dial its glass depth.
+    for r in (350,366,470,538,588):
+        d.ellipse((cx-r,cy-r,cx+r,cy+r),outline='#2D2948' if r in (350,588) else '#1E1B36',width=2)
+    for i in range(96):
+        a=-90+i*360/96
+        major=i%12==0
+        d.line([xy(546 if major else 566,a),xy(578,a)],fill='#8B83A5' if major else '#2F2A46',width=3 if major else 2)
     for i,item in enumerate(spec['segments']):
-        a,b=-90+360*i/n+1,-90+360*(i+1)/n-1
-        col=PALETTE[item['q']] if item['selected'] else '#191B34'
-        wedge(d,inner,outer,a,b,col,'#383952' if item['selected'] else '#2A2A44')
-        x,y=xy((inner+outer)/2,(a+b)/2)
-        text(x,y,item['name'],20,color='#08152C' if item['selected'] else '#71728D',bold=True,maxwidth=190)
-        if n==4:
-            start=item['start'].strftime('%H:%M')
-            x,y=xy(550,-90+i*90)
-            text(x,y,start,22,color='#A7A7C1')
-    d.ellipse((cx-325,cy-325,cx+325,cy+325),fill='#11132D',outline='#30304C',width=2)
+        a,b=-90+i*360/n+1,-90+(i+1)*360/n-1
+        wedge(d,inner-2,outer+2,a,b,'#302B49')
+        for j in range(52):
+            t=j/51
+            if item['selected']:
+                base=rgb(PALETTE[item['q']]);mix=0.08+0.34*t
+                col=tuple(int(v*(1-mix)+255*mix) for v in base)+(255,)
+            else:
+                col=(int(18+7*t),int(17+6*t),int(39+10*t),255)
+            wedge(d,inner+j*102/52,inner+(j+1)*102/52,a,b,col)
+        # Character-by-character tangent placement follows the sector's arc.
+        label=item['name'].upper()
+        f=ImageFont.truetype(mono,19)
+        widths=[f.getlength(ch)+5 for ch in label]
+        mid=(a+b)/2
+        reverse=math.sin(math.radians(mid))>0
+        sign=-1 if reverse else 1
+        cursor=mid-sign*math.degrees(sum(widths)/2/416)
+        for ch,width in zip(label,widths):
+            angle=cursor+sign*math.degrees(width/2/416)
+            layer=Image.new('RGBA',(90,90));ld=ImageDraw.Draw(layer)
+            ld.text((45,45),ch,font=f,fill='#182342' if item['selected'] else '#69617E',anchor='mm')
+            rotation=-(angle+90)+(180 if reverse else 0)
+            layer=layer.rotate(rotation,resample=Image.Resampling.BICUBIC,expand=True)
+            x,y=xy(416,angle)
+            im.alpha_composite(layer,(round(x-layer.width/2),round(y-layer.height/2)))
+            cursor+=sign*math.degrees(width/416)
+        d=ImageDraw.Draw(im)
+    # Hour marks include each quarter midpoint, as in the reference.
+    if n==4:
+        for i in range(8):
+            minutes=int((spec['segments'][-1]['end']-spec['segments'][0]['start']).total_seconds()/60)
+            stamp=spec['segments'][0]['start']+timedelta(minutes=minutes*i/8)
+            label=stamp.strftime('%H') if minutes==1440 else stamp.strftime('%H:%M')
+            x,y=xy(511,-90+i*45)
+            text(x,y,label,27,color='#C6C1DA' if any(s['selected'] and s['start']==stamp for s in spec['segments']) else '#716783',bold=True,font=mono)
+    # Center disc with a restrained radial highlight.
+    for r in range(340,0,-1):
+        t=1-r/340
+        col=(int(16+5*t),int(15+5*t),int(36+9*t),255)
+        d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=col)
+    d.ellipse((cx-340,cy-340,cx+340,cy+340),outline='#342F51',width=2)
     hits=[s for s in spec['segments'] if s['selected']]
-    text(cx,cy-150,spec['scope']+' CYCLE',19,color='#9795C6')
     if hits:
-        names=[s['name'] for s in hits]
-        for i,name in enumerate(names):
-            text(cx,cy-70+i*60,name,52 if len(names)<3 else 39,bold=True,maxwidth=570)
-        base=cy-70+len(names)*60+30
+        single=len(hits)==1
+        badge_label='Q'+str(hits[0]['q']) if single else '  /  '.join('Q'+str(s['q']) for s in hits)
+        badge_y=cy-135 if single else cy-175
+        bw=max(78,40+len(badge_label)*15)
+        badgeglow=Image.new('RGBA',im.size);bd=ImageDraw.Draw(badgeglow)
+        bd.rounded_rectangle((cx-bw/2,badge_y-29,cx+bw/2,badge_y+29),12,fill='#497DFF')
+        im=Image.alpha_composite(im,badgeglow.filter(ImageFilter.GaussianBlur(16)));d=ImageDraw.Draw(im)
+        d.rounded_rectangle((cx-bw/2,badge_y-27,cx+bw/2,badge_y+27),11,fill=PALETTE[hits[0]['q']])
+        text(cx,badge_y,badge_label,25,color='#101A37',bold=True,font=mono)
+        names_y=cy-17 if single else cy-80
         for i,item in enumerate(hits):
-            label=item['start'].strftime('%H:%M')+' - '+item['end'].strftime('%H:%M')
-            if spec['scope']=='WC':
-                label=item['start'].strftime('%d %b %H:%M')+' - '+item['end'].strftime('%d %b %H:%M')
-            text(cx,base+i*35,label,22,color='#C5C8E2',maxwidth=570)
-        text(cx,base+len(hits)*35+30,'NEW YORK TIME',17,color='#777E9D')
+            text(cx,names_y+i*64,item['name'],125 if single else 57,bold=True,maxwidth=600)
+        base=cy+98 if single else names_y+len(hits)*64+42
+        for i,item in enumerate(hits):
+            fmt='%d %b %H:%M' if spec['scope']=='WC' else '%H:%M'
+            label=item['start'].strftime(fmt)+' - '+item['end'].strftime(fmt)
+            text(cx,base+i*38,label,35 if single and spec['scope']!='WC' else 24,bold=True,font=mono,maxwidth=590)
+        spaced(cx,base+len(hits)*38+15,'NEW YORK TIME',13,spacing=5)
     else:
-        text(cx,cy-15,'MARKET CLOSED' if spec['closed'] else 'NO SXn WINDOW',36,bold=True,maxwidth=570)
-        text(cx,cy+45,'No highlighted candidates',23,color='#8F94B2')
-    text(700,1515,'SXn timing candidates  /  Price confirmation required',23,color='#858DAE')
-    text(700,1560,'Q1 GRAY    /    Q2 RED    /    Q3 GREEN    /    Q4 BLUE',19,color='#6D7595')
-    text(80,1620,'FLS.TRADE',22,color='#737D9B',center=False)
-    text(1100,1620,'NEW YORK TIME',18,color='#737D9B')
+        text(cx,cy-20,'MARKET CLOSED' if spec['closed'] else 'NO SXn WINDOW',43,bold=True,maxwidth=590)
+        spaced(cx,cy+55,'NEW YORK TIME',13,spacing=4)
+    # A luminous point marks the beginning of every highlighted sector.
+    for i,item in enumerate(spec['segments']):
+        if item['selected']:
+            x,y=xy(outer,-90+i*360/n)
+            dot=Image.new('RGBA',im.size);dd=ImageDraw.Draw(dot)
+            dd.ellipse((x-13,y-13,x+13,y+13),fill=PALETTE[item['q']])
+            im=Image.alpha_composite(im,dot.filter(ImageFilter.GaussianBlur(9)));d=ImageDraw.Draw(im)
+            d.ellipse((x-7,y-7,x+7,y+7),fill='#DCEBFF',outline=PALETTE[item['q']],width=3)
+    spaced(234,1705,'Markets run on a clock.',13,color='#55516F',spacing=1)
+    spaced(1160,1705,'FLS.TRADE · PRIVATE',13,color='#8980B8',spacing=2)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     im.convert('RGB').save(path)
 
