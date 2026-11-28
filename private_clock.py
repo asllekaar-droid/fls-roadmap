@@ -64,6 +64,7 @@ def render(spec, path):
             pixels[x,y]=(int(3+23*top+5*edge),int(4+13*top+8*edge),int(20+53*top+19*edge),255)
     d=ImageDraw.Draw(im)
     mono='/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
+    mono_bold='/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf'
     def text(x,y,label,size=25,color='#F2F2FF',bold=False,font=None,maxwidth=None):
         f=ImageFont.truetype(font or (BOLD if bold else FONT),size)
         while maxwidth and d.textlength(label,font=f)>maxwidth and size>12:
@@ -139,7 +140,7 @@ def render(spec, path):
             wedge(d,inner+j*102/52,inner+(j+1)*102/52,a,b,col)
         # Character-by-character tangent placement follows the sector's arc.
         label=item['name'].upper()
-        f=ImageFont.truetype(mono,19)
+        f=ImageFont.truetype(mono_bold,19)
         widths=[f.getlength(ch)+5 for ch in label]
         mid=(a+b)/2
         reverse=math.sin(math.radians(mid))>0
@@ -162,7 +163,7 @@ def render(spec, path):
             stamp=spec['segments'][0]['start']+timedelta(minutes=minutes*i/8)
             label=stamp.strftime('%H') if minutes==1440 else stamp.strftime('%H:%M')
             x,y=xy(511,-90+i*45)
-            text(x,y,label,27,color='#C6C1DA' if any(s['selected'] and s['start']==stamp for s in spec['segments']) else '#716783',bold=True,font=mono)
+            text(x,y,label,16,color='#C6C1DA' if any(s['selected'] and s['start']==stamp for s in spec['segments']) else '#716783',bold=True,font=mono)
     # Center disc with a restrained radial highlight.
     for r in range(340,0,-1):
         t=1-r/340
@@ -187,7 +188,7 @@ def render(spec, path):
         for i,item in enumerate(hits):
             fmt='%d %b %H:%M' if spec['scope']=='WC' else '%H:%M'
             label=item['start'].strftime(fmt)+' - '+item['end'].strftime(fmt)
-            text(cx,base+i*38,label,35 if single and spec['scope']!='WC' else 24,bold=True,font=mono,maxwidth=590)
+            text(cx,base+i*38,label,21 if single and spec['scope']!='WC' else 14,bold=True,font=mono,maxwidth=590)
         spaced(cx,base+len(hits)*38+15,'NEW YORK TIME',13,spacing=5)
     else:
         text(cx,cy-20,'MARKET CLOSED' if spec['closed'] else 'NO SXn WINDOW',43,bold=True,maxwidth=590)
