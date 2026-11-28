@@ -212,12 +212,13 @@ def clock_caption(spec):
     qs={s['q'] for s in hits}
     model='AMDX' if qs=={2} else 'XAMD' if qs in ({3},{1,4}) else 'No model'
     scope='Week' if spec['key']=='weekly' else 'Day' if spec['key']=='daily' else spec['title'].split(' HIGH')[0]
-    names=' - '.join(f"Q{s['q']} {s['name'].title() if spec['scope']=='WC' else s['name']}" for s in hits)
+    names=' - '.join(s['name'] if spec['scope']=='90m' else f"Q{s['q']} {s['name'].title() if spec['scope']=='WC' else s['name']}" for s in hits)
+    model_scope = 'DC' if spec['scope'] == '90m' else scope
     if not names:
         names='Market closed' if spec['closed'] else 'No SXn window'
     weekday = spec['day'].strftime('%A') if spec['key'] == 'daily' else ''
     day_suffix = f' ( {weekday} )' if weekday else ''
-    return f'• <b>High / Low {scope}{day_suffix}</b>\n{names}\n\n• <b>{scope}</b> : {model}\n\n<b>FLSTrade</b>'
+    return f'• <b>High / Low {scope}{day_suffix}</b>\n{names}\n\n• <b>{model_scope}</b> : {model}\n\n<b>FLSTrade</b>'
 
 
 def send_private(path, caption):
