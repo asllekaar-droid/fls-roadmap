@@ -76,8 +76,13 @@ def render(spec, path):
         for ch,width in zip(label,widths):
             d.text((cursor,y),ch,font=f,fill=color,anchor='lm');cursor+=width+spacing
     # Small brand mark and rounded report badge match the reference layout.
-    d.polygon([(80,73),(136,73),(136,111),(119,111),(119,91),(105,99),(105,119),(92,127),(92,85),(80,93)],fill='#8070FF')
-    text(266,99,'FLS.TRADE',31,bold=True)
+    logo_path=Path(__file__).resolve().parent/'assets'/'fls_logo.png'
+    with Image.open(logo_path) as original_logo:
+        logo=original_logo.convert('RGBA')
+        logo.thumbnail((132,132),Image.Resampling.LANCZOS)
+    im.alpha_composite(logo,(72,34))
+    d=ImageDraw.Draw(im)
+    text(334,99,'FLS.TRADE',31,bold=True)
     d.rounded_rectangle((1002,72,1340,130),29,fill='#12102F',outline='#3E326D',width=2)
     badge={'daily':'DAILY H/L FORECAST','weekly':'WEEKLY H/L FORECAST'}.get(spec['key'],f"{spec['title'].split(' HIGH')[0]} H/L")
     spaced(1170,101,badge,15,spacing=2)
