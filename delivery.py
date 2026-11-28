@@ -45,18 +45,19 @@ def find_receipt(report, digest, expected_chat_id=CHANNEL_ID):
     return None
 
 
-def deliver(path, caption, send_photo, expected_chat_id=CHANNEL_ID):
+def deliver(path, caption, send_photo, expected_chat_id=CHANNEL_ID, report_suffix=''):
     path = Path(path)
+    report = path.stem + report_suffix
     digest = fingerprint(path, caption)
-    receipt = find_receipt(path.stem, digest, expected_chat_id)
+    receipt = find_receipt(report, digest, expected_chat_id)
     if receipt:
         print(f"Already delivered: {path.stem}; channel: {receipt['chat_id']}; message_id: {receipt['message_id']}")
     else:
         message = send_photo(path, caption)
-        receipt = {'report': path.stem, 'digest': digest, 'chat_id': message['chat_id'],
+        receipt = {'report': report, 'digest': digest, 'chat_id': message['chat_id'],
                    'message_id': message['message_id'], 'confirmed_at': datetime.now(timezone.utc).isoformat()}
         if receipt['chat_id'] != expected_chat_id or not receipt['message_id']:
             raise SystemExit('Delivery receipt has an invalid destination or message ID.')
-    path.with_suffix('.receipt.json').write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
+    path.with_name(report + '.receipt.json').write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
     return receipt
 
