@@ -216,8 +216,8 @@ def clock_caption(spec):
     if not names:
         names='Market closed' if spec['closed'] else 'No SXn window'
     weekday = spec['day'].strftime('%A') if spec['key'] == 'daily' else ''
-    day_line = f'<b>{weekday}</b>\n' if weekday else ''
-    return f'• <b>High / Low {scope}</b>\n{day_line}{names}\n\n• <b>{scope}</b> : {model}\n\n<b>FLSTrade</b>'
+    day_suffix = f' ( {weekday} )' if weekday else ''
+    return f'• <b>High / Low {scope}{day_suffix}</b>\n{names}\n\n• <b>{scope}</b> : {model}\n\n<b>FLSTrade</b>'
 
 
 def send_private(path, caption):
