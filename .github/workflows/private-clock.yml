@@ -4,8 +4,8 @@ on:
   schedule:
     # 06:00 Asia/Tehran = 02:30 UTC, every day, independent of New York DST.
     - cron: '30 2 * * *'
-    # Receipt-based recovery at 06:15 Tehran.
-    - cron: '45 2 * * *'
+    # Receipt-based check and recovery 10 minutes after the 06:00 Tehran send.
+    - cron: '40 2 * * *'
   workflow_dispatch:
     inputs:
       report_date:
