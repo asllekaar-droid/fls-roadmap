@@ -206,6 +206,17 @@ def render(spec, path):
     im.convert('RGB').save(path)
 
 
+def clock_caption(spec):
+    hits=[s for s in spec['segments'] if s['selected']]
+    qs={s['q'] for s in hits}
+    model='AMDX' if qs=={2} else 'XAMD' if qs in ({3},{1,4}) else 'No model'
+    scope='Week' if spec['key']=='weekly' else 'Day' if spec['key']=='daily' else spec['title'].split(' HIGH')[0]
+    names=' - '.join(f"Q{s['q']} {s['name'].title() if spec['scope']=='WC' else s['name']}" for s in hits)
+    if not names:
+        names='Market closed' if spec['closed'] else 'No SXn window'
+    return f'• <b>High / Low {scope}</b>\n{names}\n\n• <b>{scope}</b> : {model}\n\n<b>FLSTrade</b>'
+
+
 def send_private(path, caption):
     import requests
     token=os.environ.get('TELEGRAM_BOT_TOKEN')
@@ -218,11 +229,13 @@ def send_private(path, caption):
         if not result.get('ok') or chat.get('id')!=PRIVATE_CHAT_ID or chat.get('type')!='private':
             raise SystemExit('Private Telegram destination not verified. Start the roadmap bot first.')
         with open(path,'rb') as photo:
-            result=requests.post(base+'/sendPhoto',data={'chat_id':PRIVATE_CHAT_ID,'caption':caption},
+            result=requests.post(base+'/sendPhoto',data={'chat_id':PRIVATE_CHAT_ID,'caption':caption,'parse_mode':'HTML'},
                                  files={'photo':photo},timeout=(15,90)).json()
         msg=result.get('result',{})
+        import html
+        expected=html.unescape(caption.replace('<b>','').replace('</b>',''))
         if (not result.get('ok') or msg.get('chat',{}).get('id')!=PRIVATE_CHAT_ID
-                or not msg.get('message_id') or not msg.get('photo') or msg.get('caption')!=caption):
+                or not msg.get('message_id') or not msg.get('photo') or msg.get('caption')!=expected):
             raise SystemExit('Private photo delivery was not confirmed.')
         return {'chat_id':PRIVATE_CHAT_ID,'message_id':msg['message_id']}
     except (requests.RequestException, ValueError):
@@ -241,17 +254,22 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date');p.add_argument('--send',action='store_true')
     p.add_argument('--scheduled',action='store_true');p.add_argument('--output-dir',default='output')
+    p.add_argument('--test-week',action='store_true')
     args=p.parse_args()
     day=(date.fromisoformat(args.date) if args.date else
          scheduled_date(datetime.now(timezone.utc)) if args.scheduled else datetime.now(TEHRAN).date())
     failures=[]
-    for spec in report_specs(day):
+    specs=report_specs(day)
+    if args.test_week:
+        if day.weekday()!=0:
+            raise SystemExit('Test week date must be a Monday.')
+        specs=[report_specs(day-timedelta(days=1))[-1]]+specs
+    for spec in specs:
         path=Path(args.output_dir)/f"FLS_private_{spec['key']}_{day.isoformat()}.png"
         render(spec,path)
         print('Generated:',path)
         if args.send:
-            caption=(f"FLS.TRADE | {spec['title']} | {spec['day'].isoformat()}\n"
-                     'کاندیدهای زمانی سقف یا کف بر اساس SXn؛ نیازمند تأیید قیمت. ساعت‌های تصویر: نیویورک.')
+            caption=clock_caption(spec)
             try:
                 deliver(path,caption,send_private,expected_chat_id=PRIVATE_CHAT_ID)
             except SystemExit as error:

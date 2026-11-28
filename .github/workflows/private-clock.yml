@@ -16,6 +16,10 @@ on:
         description: 'Send only to the configured owner private chat'
         type: boolean
         default: false
+      test_week:
+        description: 'Send weekly + Monday daily/Q2/Q3 sample (report_date must be Monday)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +52,7 @@ jobs:
           REPORT_DATE: ${{ inputs.report_date }}
           EVENT_NAME: ${{ github.event_name }}
           SEND_PRIVATE: ${{ github.event_name == 'schedule' || inputs.send_to_private }}
+          TEST_WEEK: ${{ inputs.test_week }}
         run: |
           python - <<'PY'
           import os, subprocess, sys
@@ -58,6 +63,8 @@ jobs:
               args.extend(['--date',os.environ['REPORT_DATE'].strip()])
           if os.environ['SEND_PRIVATE']=='true':
               args.append('--send')
+          if os.environ.get('TEST_WEEK')=='true' and os.environ['EVENT_NAME']!='schedule':
+              args.append('--test-week')
           subprocess.run(args,check=True)
           PY
       - name: Save private delivery receipts
