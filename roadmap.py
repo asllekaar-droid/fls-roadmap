@@ -243,7 +243,7 @@ class Canvas:
         if status:
             self.d.arc((x-r+10,y-r+10,x+r-10,y+r-10),275,440,fill=col,width=4)
         # All rows constrained to the safe inner rectangle of the circle.
-        title=title or f"{item['kind']} Q{q}" if q else title or f"{item['kind']} X = 0"
+        title=title or f"{item['kind']} Q{q}" if q else title or f"{item['kind']} X"
         label=item['s'] if status else 'CONTEXT'
         start=item['start'];hours={'MC':168,'WC':24,'DC':6,'3M':0}[item['kind']]
         if r>220:
@@ -304,7 +304,7 @@ def daily(day,path):
     heights=[max(350,len(x['hits'])*185+60) for x in rows]
     height=max(1760,350+sum(heights)+160)
     c=Canvas(height);c.header(day.strftime('%a %d %b %Y').upper()+' / WC ROADMAP',fmt(root['start'])+' → '+fmt(at(day))+' | NEW YORK | WC → DC → 90m')
-    c.circle(350,(350+height-160)//2,245,root,title=day.strftime('%a')+f" | WC {'Q'+str(root['q']) if root['q'] else 'X = 0'}")
+    c.circle(350,(350+height-160)//2,245,root,title=day.strftime('%a')+f" | WC {'Q'+str(root['q']) if root['q'] else 'X'}")
     c.text(1240,278,'IMPORTANT 90m / SXn',24,bold=True)
     y=350
     for item,rh in zip(rows,heights):
@@ -343,7 +343,7 @@ def weekly(day,path):
     root=mc_context(start)
     h=max(1500,600+sum(max(350,len(dcs)*210+60) for _,dcs in groups))
     c=Canvas(h);c.header('WEEKLY ROADMAP / '+start.strftime('%d %b %Y').upper(),fmt(start)+' → '+fmt(start+timedelta(days=5))+' | NEW YORK | MC → WC → DC')
-    c.circle(350,h//2,245,root,title=f"MC Q{root['q']}" if root['q'] else 'MC X = 0')
+    c.circle(350,h//2,245,root,title=f"MC Q{root['q']}" if root['q'] else 'MC X')
     if not groups:
         c.text(800,650,'No S3 / S6 / S9 WC this week.',32)
     y=380
