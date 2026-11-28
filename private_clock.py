@@ -246,6 +246,50 @@ def send_private(path, caption):
         raise SystemExit('Private Telegram request failed; delivery is unconfirmed.') from None
 
 
+
+def x_caption(spec):
+    """Plain English text, kept separate from the photo caption for copying to X."""
+    hits = [s for s in spec['segments'] if s['selected']]
+    if spec['key'] == 'weekly':
+        heading = "Weekly High / Low Forecast"
+        subject = "week"
+        windows = [f"• Q{s['q']} — {s['name'].title()}" for s in hits]
+    else:
+        heading = (spec['day'].strftime('%A') + " High / Low Forecast"
+                   if spec['key'] == 'daily' else spec['title'].split(' HIGH')[0] + " High / Low Forecast")
+        subject = "day" if spec['key'] == 'daily' else spec['title'].split(' HIGH')[0]
+        windows = [f"• {s['name']} | {s['start']:%H:%M}–{s['end']:%H:%M}" for s in hits]
+    if spec['closed']:
+        body = "Market closed. No forecast."
+    elif not hits:
+        body = "No SXn high / low window identified."
+    else:
+        body = f"The {subject}’s high or low is most likely to form during:\n\n" + '\n'.join(windows)
+    return f"{heading}\n\n{body}\n\nNew York time.\nFLS.Trade"
+
+
+def send_x_text(path, text, photo_message_id):
+    import requests
+    token = os.environ.get('TELEGRAM_BOT_TOKEN')
+    if not token:
+        raise SystemExit('Missing TELEGRAM_BOT_TOKEN.')
+    try:
+        response = requests.post(
+            f'https://api.telegram.org/bot{token}/sendMessage',
+            json={'chat_id': PRIVATE_CHAT_ID, 'text': text,
+                  'reply_parameters': {'message_id': photo_message_id}},
+            timeout=(15, 60))
+        response.raise_for_status()
+        result = response.json()
+        message = result.get('result', {})
+        if (not result.get('ok') or message.get('chat', {}).get('id') != PRIVATE_CHAT_ID
+                or not message.get('message_id') or message.get('text') != text):
+            raise SystemExit('X caption delivery was not confirmed.')
+        return {'chat_id': PRIVATE_CHAT_ID, 'message_id': message['message_id']}
+    except (requests.RequestException, ValueError):
+        raise SystemExit('X caption request failed; delivery is unconfirmed.') from None
+
+
 def scheduled_date(now):
     # Recover the date of the nominal UTC 02:30 run, including its 02:45 retry.
     nominal=now.astimezone(timezone.utc).replace(hour=2,minute=30,second=0,microsecond=0)
@@ -275,7 +319,10 @@ def main():
         if args.send:
             caption=clock_caption(spec)
             try:
-                deliver(path,caption,send_private,expected_chat_id=PRIVATE_CHAT_ID)
+                photo = deliver(path,caption,send_private,expected_chat_id=PRIVATE_CHAT_ID)
+                deliver(path, x_caption(spec),
+                        lambda p, text: send_x_text(p, text, photo['message_id']),
+                        expected_chat_id=PRIVATE_CHAT_ID, report_suffix='_x_caption')
             except SystemExit as error:
                 failures.append(f"{spec['key']}: {error}")
     if failures:
