@@ -78,7 +78,11 @@ def render(spec, path):
     # Small brand mark and rounded report badge match the reference layout.
     logo_path=Path(__file__).resolve().parent/'assets'/'fls_logo.png'
     with Image.open(logo_path) as original_logo:
-        logo=original_logo.convert('RGBA')
+        # Display only the circular emblem; preserve its interior unchanged.
+        logo=original_logo.convert('RGBA').crop((221,130,1046,955))
+        mask=Image.new('L',logo.size,0)
+        ImageDraw.Draw(mask).ellipse((0,0,824,824),fill=255)
+        logo.putalpha(mask)
         logo.thumbnail((132,132),Image.Resampling.LANCZOS)
     im.alpha_composite(logo,(72,34))
     d=ImageDraw.Draw(im)
