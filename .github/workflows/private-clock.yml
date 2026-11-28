@@ -1,0 +1,78 @@
+name: FLS Private Vision Clocks
+
+on:
+  schedule:
+    # 06:00 Asia/Tehran = 02:30 UTC, every day, independent of New York DST.
+    - cron: '30 2 * * *'
+    # Receipt-based recovery at 06:15 Tehran.
+    - cron: '45 2 * * *'
+  workflow_dispatch:
+    inputs:
+      report_date:
+        description: 'Tehran report date YYYY-MM-DD; empty = today'
+        type: string
+        default: ''
+      send_to_private:
+        description: 'Send only to the configured owner private chat'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fls-qt-roadmap
+  cancel-in-progress: false
+
+jobs:
+  clocks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-dejavu-core
+          python -m pip install -r requirements.txt
+      - name: Verify shared core and private delivery
+        run: python -m unittest test_engine.py test_private_clock.py
+      - name: Generate private clocks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          REPORT_DATE: ${{ inputs.report_date }}
+          EVENT_NAME: ${{ github.event_name }}
+          SEND_PRIVATE: ${{ github.event_name == 'schedule' || inputs.send_to_private }}
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+          args=[sys.executable,'private_clock.py']
+          if os.environ['EVENT_NAME']=='schedule':
+              args.append('--scheduled')
+          elif os.environ.get('REPORT_DATE','').strip():
+              args.extend(['--date',os.environ['REPORT_DATE'].strip()])
+          if os.environ['SEND_PRIVATE']=='true':
+              args.append('--send')
+          subprocess.run(args,check=True)
+          PY
+      - name: Save private delivery receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FLS-QT-Delivery-Receipts
+          path: output/*.receipt.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Save clock images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FLS-Private-Clocks
+          path: output/*.png
+          if-no-files-found: ignore
+          retention-days: 14

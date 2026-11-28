@@ -15,7 +15,7 @@ def fingerprint(path, caption):
     return hashlib.sha256(Path(path).read_bytes() + b'\0' + caption.encode('utf-8')).hexdigest()
 
 
-def find_receipt(report, digest):
+def find_receipt(report, digest, expected_chat_id=CHANNEL_ID):
     import requests
     token = os.environ.get('GITHUB_TOKEN')
     repo = os.environ.get('GITHUB_REPOSITORY')
@@ -38,24 +38,25 @@ def find_receipt(report, digest):
                     if name.endswith('.receipt.json'):
                         receipt = json.loads(bundle.read(name))
                         if (receipt.get('report') == report and receipt.get('digest') == digest
-                                and receipt.get('chat_id') == CHANNEL_ID and receipt.get('message_id')):
+                                and receipt.get('chat_id') == expected_chat_id and receipt.get('message_id')):
                             return receipt
     except (requests.RequestException, ValueError, KeyError, zipfile.BadZipFile):
         raise SystemExit('Could not verify prior Telegram receipts; no unverified duplicate sent.') from None
     return None
 
 
-def deliver(path, caption, send_photo):
+def deliver(path, caption, send_photo, expected_chat_id=CHANNEL_ID):
     path = Path(path)
     digest = fingerprint(path, caption)
-    receipt = find_receipt(path.stem, digest)
+    receipt = find_receipt(path.stem, digest, expected_chat_id)
     if receipt:
         print(f"Already delivered: {path.stem}; channel: {receipt['chat_id']}; message_id: {receipt['message_id']}")
     else:
         message = send_photo(path, caption)
         receipt = {'report': path.stem, 'digest': digest, 'chat_id': message['chat_id'],
                    'message_id': message['message_id'], 'confirmed_at': datetime.now(timezone.utc).isoformat()}
-        if receipt['chat_id'] != CHANNEL_ID or not receipt['message_id']:
+        if receipt['chat_id'] != expected_chat_id or not receipt['message_id']:
             raise SystemExit('Delivery receipt has an invalid destination or message ID.')
     path.with_suffix('.receipt.json').write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
     return receipt
+
