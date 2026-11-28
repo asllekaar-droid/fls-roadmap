@@ -1,0 +1,31 @@
+name: Telegram Private Start Reply
+
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - bot_start.py
+      - test_bot_start.py
+      - .github/workflows/bot-start.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-incoming-updates
+  cancel-in-progress: false
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify owner exclusion and command handling
+        run: python3 -m unittest test_bot_start.py
+      - name: Reply to private start commands
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: python3 bot_start.py
