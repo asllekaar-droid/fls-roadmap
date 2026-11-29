@@ -10,7 +10,7 @@ from roadmap import at, day_data, state, window_status, TEHRAN
 from delivery import deliver
 
 PRIVATE_CHAT_ID = 6720379538
-PALETTE = {0:'#566077', 1:'#AAB4C8', 2:'#FF617A', 3:'#45D4AF', 4:'#75AEFF'}
+PALETTE = {0:'#566077', 1:'#AAB4C8', 2:'#FF263F', 3:'#45D4AF', 4:'#75AEFF'}
 SESSIONS = ['ASIA', 'LONDON', 'NY AM', 'NY PM']
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
@@ -61,17 +61,26 @@ def render(spec, path):
         for x in range(w):
             top=math.exp(-(((x-700)/420)**2+((y+20)/340)**2))
             edge=math.exp(-(((x-1440)/700)**2+((y-1650)/500)**2))
-            pixels[x,y]=(int(3+23*top+5*edge),int(4+13*top+8*edge),int(20+53*top+19*edge),255)
+            glow_left=math.exp(-(((x+140)/720)**2+((y-1250)/850)**2))
+            glow_mid=0.32*math.exp(-(((x-500)/850)**2+((y-1050)/1000)**2))
+            factor=min(1,glow_left+glow_mid)
+            stops=[(16,24,32),(53,75,96),(115,148,172),(184,208,222),(240,245,247)]
+            z=min(3.999,factor*4)
+            lo=int(z);mix=z-lo
+            pixels[x,y]=tuple(round(a*(1-mix)+b*mix) for a,b in zip(stops[lo],stops[lo+1]))+(255,)
     d=ImageDraw.Draw(im)
     mono='/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
     mono_bold='/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf'
-    def text(x,y,label,size=25,color='#F2F2FF',bold=False,font=None,maxwidth=None):
+    def text(x,y,label,size=25,color='#F0F5F7',bold=False,font=None,maxwidth=None):
+        if (x-710)**2+(y-992)**2 < 340**2: color='#17324D'
         f=ImageFont.truetype(font or (BOLD if bold else FONT),size)
         while maxwidth and d.textlength(label,font=f)>maxwidth and size>12:
             size-=1;f=ImageFont.truetype(font or (BOLD if bold else FONT),size)
         d.text((x,y),label,font=f,fill=color,anchor='mm')
-    def spaced(x,y,label,size=18,color='#A9A1DC',spacing=5):
-        f=ImageFont.truetype(mono,size)
+    def spaced(x,y,label,size=18,color='#B8D0DE',spacing=5):
+        if (x-710)**2+(y-992)**2 < 340**2 or (x==1170 and y==101): color='#17324D'
+        if x==1170 and y==101: color='#0B2235'
+        f=ImageFont.truetype(mono_bold if x==1170 and y==101 else mono,size)
         widths=[d.textlength(ch,font=f) for ch in label]
         cursor=x-(sum(widths)+spacing*(len(label)-1))/2
         for ch,width in zip(label,widths):
@@ -88,7 +97,7 @@ def render(spec, path):
     im.alpha_composite(logo,(72,34))
     d=ImageDraw.Draw(im)
     text(334,99,'FLS.TRADE',31,bold=True)
-    d.rounded_rectangle((1002,72,1340,130),29,fill='#12102F',outline='#3E326D',width=2)
+    d.rounded_rectangle((1002,72,1340,130),29,fill='#7394AC',outline='#7394AC',width=2)
     badge={'daily':'DAILY H/L FORECAST','weekly':'WEEKLY H/L FORECAST'}.get(spec['key'],f"{spec['title'].split(' HIGH')[0]} H/L")
     spaced(1170,101,badge,15,spacing=2)
     spaced(710,215,spec['day'].strftime('%A · %d %B %Y').upper(),19,spacing=6)
@@ -100,7 +109,7 @@ def render(spec, path):
     widths=[f.getlength(part) for f,part in zip(fonts,parts)]
     cursor=710-sum(widths)/2
     for part,f,width in zip(parts,fonts,widths):
-        d.text((cursor,274),part,font=f,fill='#ECEBFA' if part=='high or low' else '#AAA6C7',anchor='lm')
+        d.text((cursor,274),part,font=f,fill='#F0F5F7' if part=='high or low' else '#B8D0DE',anchor='lm')
         cursor+=width
     cx,cy=710,992
     inner,outer=366,468
@@ -114,30 +123,38 @@ def render(spec, path):
     def rgb(col):
         return tuple(int(col[i:i+2],16) for i in (1,3,5))
     n=len(spec['segments'])
+    context_background=im.copy()
     glow=Image.new('RGBA',im.size);gd=ImageDraw.Draw(glow)
     for i,item in enumerate(spec['segments']):
         if item['selected']:
             wedge(gd,inner-4,outer+5,-90+i*360/n+1,-90+(i+1)*360/n-1,PALETTE[item['q']])
-    im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(19)))
+    im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(27)))
+    im=Image.alpha_composite(im,glow.filter(ImageFilter.GaussianBlur(12)))
     d=ImageDraw.Draw(im)
     # Fine concentric rings and radial gradations give the dial its glass depth.
     for r in (350,366,470,538,588):
-        d.ellipse((cx-r,cy-r,cx+r,cy+r),outline='#2D2948' if r in (350,588) else '#1E1B36',width=2)
+        d.ellipse((cx-r,cy-r,cx+r,cy+r),outline='#7394AC' if r in (350,588) else '#536F85',width=2)
     for i in range(96):
         a=-90+i*360/96
         major=i%12==0
-        d.line([xy(546 if major else 566,a),xy(578,a)],fill='#8B83A5' if major else '#2F2A46',width=3 if major else 2)
+        d.line([xy(546 if major else 566,a),xy(578,a)],fill='#D0DEE7' if major else '#7394AC',width=3 if major else 2)
     for i,item in enumerate(spec['segments']):
         a,b=-90+i*360/n+1,-90+(i+1)*360/n-1
-        wedge(d,inner-2,outer+2,a,b,'#302B49')
+        wedge(d,inner-2,outer+2,a,b,'#7394AC')
         for j in range(52):
             t=j/51
             if item['selected']:
-                base=rgb(PALETTE[item['q']]);mix=0.08+0.34*t
+                base=rgb(PALETTE[item['q']]);mix=0.0
                 col=tuple(int(v*(1-mix)+255*mix) for v in base)+(255,)
             else:
-                col=(int(18+7*t),int(17+6*t),int(39+10*t),255)
+                col=(int(158+5*t),int(179+5*t),int(192+5*t),255)
             wedge(d,inner+j*102/52,inner+(j+1)*102/52,a,b,col)
+        if not item['selected']:
+            context_mask=Image.new('L',im.size,0)
+            wedge(ImageDraw.Draw(context_mask),inner+1,outer-1,a,b,255)
+            context_tint=Image.blend(context_background,Image.new('RGBA',im.size,'#B8D0DE'),0.15)
+            im=Image.composite(context_tint,im,context_mask)
+            d=ImageDraw.Draw(im)
         # Character-by-character tangent placement follows the sector's arc.
         label=item['name'].upper()
         f=ImageFont.truetype(mono_bold,19)
@@ -149,7 +166,7 @@ def render(spec, path):
         for ch,width in zip(label,widths):
             angle=cursor+sign*math.degrees(width/2/416)
             layer=Image.new('RGBA',(90,90));ld=ImageDraw.Draw(layer)
-            ld.text((45,45),ch,font=f,fill='#182342' if item['selected'] else '#69617E',anchor='mm')
+            ld.text((45,45),ch,font=f,fill='#182342' if item['selected'] else '#637D90',anchor='mm')
             rotation=-(angle+90)+(180 if reverse else 0)
             layer=layer.rotate(rotation,resample=Image.Resampling.BICUBIC,expand=True)
             x,y=xy(416,angle)
@@ -163,13 +180,13 @@ def render(spec, path):
             stamp=spec['segments'][0]['start']+timedelta(minutes=minutes*i/8)
             label=stamp.strftime('%H') if minutes==1440 else stamp.strftime('%H:%M')
             x,y=xy(511,-90+i*45)
-            text(x,y,label,16,color='#C6C1DA' if any(s['selected'] and s['start']==stamp for s in spec['segments']) else '#716783',bold=True,font=mono)
+            text(x,y,label,16,color=('#17324D' if sum(im.getpixel((int(x),int(y)))[:3])/3>135 else '#F0F5F7'),bold=True,font=mono)
     # Center disc with a restrained radial highlight.
     for r in range(340,0,-1):
         t=1-r/340
-        col=(int(16+5*t),int(15+5*t),int(36+9*t),255)
+        col=(int(145+15*t),int(174+15*t),int(194+15*t),255)
         d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=col)
-    d.ellipse((cx-340,cy-340,cx+340,cy+340),outline='#342F51',width=2)
+    d.ellipse((cx-340,cy-340,cx+340,cy+340),outline='#7394AC',width=2)
     hits=[s for s in spec['segments'] if s['selected']]
     if hits:
         single=len(hits)==1
@@ -201,8 +218,8 @@ def render(spec, path):
             dd.ellipse((x-13,y-13,x+13,y+13),fill=PALETTE[item['q']])
             im=Image.alpha_composite(im,dot.filter(ImageFilter.GaussianBlur(9)));d=ImageDraw.Draw(im)
             d.ellipse((x-7,y-7,x+7,y+7),fill='#DCEBFF',outline=PALETTE[item['q']],width=3)
-    spaced(234,1705,'Markets run on a clock.',13,color='#55516F',spacing=1)
-    spaced(1160,1705,'FLS.TRADE · PRIVATE',13,color='#8980B8',spacing=2)
+    spaced(234,1705,'Markets run on a clock.',13,color='#354B60',spacing=1)
+    spaced(1160,1705,'FLS.TRADE · PRIVATE',13,color='#B8D0DE',spacing=2)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     im.convert('RGB').save(path)
 
