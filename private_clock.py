@@ -272,17 +272,18 @@ def x_caption(spec):
         subject = "week"
         windows = [f"• Q{s['q']} — {s['name'].title()}" for s in hits]
     else:
-        heading = (spec['day'].strftime('%A') + " High / Low Forecast"
+        heading = (spec['day'].strftime('%A') + "’s High / Low Forecast"
                    if spec['key'] == 'daily' else spec['title'].split(' HIGH')[0] + " High / Low Forecast")
         subject = "day" if spec['key'] == 'daily' else spec['title'].split(' HIGH')[0]
-        windows = [f"• {s['name']} | {s['start']:%H:%M}–{s['end']:%H:%M}" for s in hits]
+        windows = [f"• {('Q' + str(s['q']) + ' — ') if spec['key']=='daily' else ''}{s['name']} | {s['start']:%H:%M}–{s['end']:%H:%M}" for s in hits]
     if spec['closed']:
         body = "Market closed. No forecast."
     elif not hits:
         body = "No SXn high / low window identified."
     else:
-        body = f"The {subject}’s high or low is most likely to form during:\n\n" + '\n'.join(windows)
-    return f"{heading}\n\n{body}\n\nNew York time.\nFLS.Trade"
+        body = "Watch these windows:\n" + '\n'.join(windows)
+    hook = "⏰ The next high or low is coming. Be ready.\n\n" if hits and not spec['closed'] else ""
+    return f"{hook}{heading}\n\n{body}\n\nNew York time.\nFLS.Trade"
 
 
 def send_x_text(path, text, photo_message_id):
