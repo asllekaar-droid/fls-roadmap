@@ -198,7 +198,7 @@ def roadmap_caption(mode, day):
     else:
         title = day.strftime('%A')
         period = date_range(at(day-timedelta(days=1)), at(day), include_time=True)
-    return f'{title} ({period})\n\nNew York time\nFLSTrade'
+    return f'<b>{title}</b> ({period})\n\nNew York time\n<b>FLSTrade</b>'
 
 
 class Canvas:
@@ -417,7 +417,7 @@ def send(path,caption):
         if target.get('id') != -1003705572727 or target.get('type') != 'channel':
             raise SystemExit('TELEGRAM_CHAT_ID does not resolve to the configured FLS channel; no photo sent.')
         with open(path,'rb') as photo:
-            response=requests.post(f'https://api.telegram.org/bot{token}/sendPhoto',data={'chat_id':chat,'caption':caption},files={'photo':photo},timeout=(15,90))
+            response=requests.post(f'https://api.telegram.org/bot{token}/sendPhoto',data={'chat_id':chat,'caption':caption,'parse_mode':'HTML'},files={'photo':photo},timeout=(15,90))
         if response.status_code!=200:
             raise SystemExit(f'Telegram rejected photo (HTTP {response.status_code}). Check channel and permissions.')
         payload=response.json()
@@ -426,7 +426,10 @@ def send(path,caption):
         message=payload.get('result',{})
         if message.get('chat',{}).get('id') != target['id'] or not message.get('message_id'):
             raise SystemExit('Telegram response did not verify the intended channel and message.')
-        if not message.get('photo') or message.get('caption') != caption:
+        from html import unescape
+        import re
+        visible_caption = unescape(re.sub(r'</?b>', '', caption))
+        if not message.get('photo') or message.get('caption') != visible_caption:
             raise SystemExit('Telegram did not confirm the image and full caption together.')
         print(f"Verified Telegram channel: {target['id']}; message_id: {message['message_id']}")
     except requests.RequestException as error:
