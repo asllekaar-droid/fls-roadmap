@@ -240,14 +240,12 @@ class Canvas:
         start=item['start'];hours={'MC':168,'WC':24,'DC':6,'3M':0}[item['kind']]
         if r>220:
             lines=[(title,34,col,True),(label,52,col,True),
-                   (' + '.join(map(str,item['values']))+' = '+str(sum(item['values'])),26,NAVY,False),
                    (f"SSMT {item['kind']}" if status else 'TIME CONTEXT',24,NAVY,True),
                    (pair(q) if status else (extra or ''),21,NAVY,False),
                    (fmt(start),22,NAVY,False),(fmt(item.get('end',start+timedelta(hours=hours))),22,NAVY,False)]
             offsets=[-143,-87,-12,40,85,130,163]
         else:
             lines=[(title,31,col,True),(label,34,col,True),
-                   (' + '.join(map(str,item['values']))+' = '+str(sum(item['values'])),22,NAVY,False),
                    (f"SSMT {item['kind']}" if status else ('90m CONTEXT' if item['kind']=='DC' else 'WC CONTEXT'),20,NAVY,True),
                    (pair(q) if status else '',16,NAVY,False),
                    (fmt(start),18,NAVY,False),(fmt(item.get('end',start+timedelta(hours=hours))),18,NAVY,False)]
@@ -309,8 +307,7 @@ def daily(day,path):
             c.arrow([(1088,cy),(1240,cy)] if len(item['hits']) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             label=f"90m Q{q} / {hit['s']}"+(' / PREV DAY' if hit.get('carry_in') else '')
             prev=f'Q{q-1}' if q>1 else 'prev Q4'
-            c.card(1240,sy,1440,[label,f'SSMT 90m ({prev}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M'),
-                       ' + '.join(map(str,hit['values']))+' = '+str(sum(hit['values']))],q)
+            c.card(1240,sy,1440,[label,f'SSMT 90m ({prev}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M')],q)
         if not item['hits']:
             c.text(1250,cy,'No primary S3 / S6 / S9 in this DC.',25,MUTED)
         y+=rh
@@ -348,7 +345,7 @@ def weekly(day,path):
             sy=cy-84 if len(dcs) == 1 else cy-len(dcs)*210/2+i*210;st=dc['start'];en=st+timedelta(hours=6);ne=en+timedelta(hours=6);q=dc['q'];nq=q%4+1
             c.arrow([(1088,cy),(1240,cy)] if len(dcs) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             prevq=f'Q{q-1}' if q>1 else 'prev Q4'
-            c.card(1240,sy,1440,[f"DC Q{q} / {dc['s']}",f'SSMT DC ({prevq}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M'),' + '.join(map(str,dc['values']))+' = '+str(sum(dc['values']))],q)
+            c.card(1240,sy,1440,[f"DC Q{q} / {dc['s']}",f'SSMT DC ({prevq}~Q{q})',fmt(st)+' – '+en.strftime('%H:%M')],q)
         y+=rh
     c.save(path)
 
@@ -401,7 +398,7 @@ def monthly(day,path):
             dayname=(st.date()+timedelta(days=1)).strftime('%a')
             c.arrow([(1088,cy),(1240,cy)] if len(hits) == 1 else [(1088,cy),(1170,cy),(1170,sy+80),(1240,sy+80)])
             left=f'Q{q-1}' if q>1 else 'prev X'
-            c.card(1240,sy,1440,[f"{dayname} / WC Q{q} / {wc['s']}",f'SSMT WC ({left}~Q{q})',fmt(st)+' – '+fmt(en),' + '.join(map(str,wc['values']))+' = '+str(sum(wc['values']))],q)
+            c.card(1240,sy,1440,[f"{dayname} / WC Q{q} / {wc['s']}",f'SSMT WC ({left}~Q{q})',fmt(st)+' – '+fmt(en)],q)
         y+=rh
     c.save(path)
 
