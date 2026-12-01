@@ -2,23 +2,16 @@ name: FLS QT Roadmap
 
 on:
   schedule:
-    # New York 00:00; active UTC slot follows DST.
-    # Saturday sends MC + upcoming Monday WC Q1.
-    # Monthly outlook is due only on Saturday before a new MC Q1.
-    - cron: '0 4 * * *'
-    - cron: '0 5 * * *'
-    # New York Monday-Thursday 15:00: next day's WC Q2/Q3/Q4/X.
-    - cron: '0 19 * * 1-4'
-    - cron: '0 20 * * 1-4'
-    # Verify the same report set 15 minutes later; recover missing deliveries.
-    - cron: '15 4 * * *'
-    - cron: '15 5 * * *'
-    - cron: '15 19 * * 1-4'
-    - cron: '15 20 * * 1-4'
+    # Sunday 00:00 New York; only the active DST slot sends.
+    - cron: '0 4 * * 0'
+    - cron: '0 5 * * 0'
+    # Verify receipts and recover missing reports 15 minutes later.
+    - cron: '15 4 * * 0'
+    - cron: '15 5 * * 0'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Manual mode; scheduled daily reports use the next New York trading date'
+        description: 'Manual mode; scheduled runs send the full upcoming week'
         type: choice
         options: [auto, daily, weekly, monthly]
         default: auto
@@ -42,7 +35,7 @@ concurrency:
 jobs:
   roadmap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -77,39 +70,12 @@ jobs:
           report_date = os.environ.get('REPORT_DATE', '').strip()
           reports = [(mode, report_date)]
           if os.environ['EVENT_NAME'] == 'schedule':
+              from roadmap import scheduled_reports
               cron = os.environ['SCHEDULE_CRON']
-              now = datetime.now(timezone.utc)
-              hour = int(cron.split()[1])
-              minute = int(cron.split()[0])
-              nominal = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-              if nominal > now:
-                  nominal -= timedelta(days=1)
-              # Recover the scheduled weekday even if a queued run starts after midnight.
-              if hour in (19, 20):
-                  while nominal.weekday() not in (0, 1, 2, 3):
-                      nominal -= timedelta(days=1)
-              if hour in (22, 23):
-                  while nominal.weekday() != 6:
-                      nominal -= timedelta(days=1)
-              local = nominal.astimezone(ZoneInfo('America/New_York'))
-              target_hour = 15 if hour in (19, 20) else (18 if hour in (22, 23) else 0)
-              if local.hour != target_hour:
-                  print('Skipped inactive DST slot.')
-                  sys.exit(0)
-              print('15-minute delivery verification' if minute == 15 else 'Primary scheduled delivery')
-              local = local.replace(minute=0)
-              reports = []
-              if target_hour == 15:
-                  reports.append(('daily', (local.date() + timedelta(days=1)).isoformat()))
-              else:
-                  from roadmap import monthly_report_due
-                  if monthly_report_due(local):
-                      reports.append(('monthly', local.date().isoformat()))
-                  if target_hour == 0 and local.weekday() == 5:
-                      reports.append(('weekly', local.date().isoformat()))
-                      reports.append(('daily', (local.date() + timedelta(days=2)).isoformat()))
+              reports = scheduled_reports(datetime.now(timezone.utc), cron)
+              print('15-minute delivery verification' if cron.split()[0] == '15' else 'Primary scheduled delivery')
               if not reports:
-                  print('No report due in this slot.')
+                  print('Skipped inactive DST slot.')
           failures = []
           for mode, report_date in reports:
               args = [sys.executable, 'roadmap.py', '--mode', mode]
