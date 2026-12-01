@@ -87,11 +87,31 @@ class TimeEngineTests(unittest.TestCase):
         self.assertEqual(roadmap.active_month_anchor(at(date(2026,12,6))-timedelta(seconds=1)),at(date(2026,11,1)))
         self.assertEqual(quarters(at(date(2026,12,6)))['MC'],1)
 
-    def test_monthly_report_saturday_only(self):
-        for day in [date(2026,10,3),date(2026,10,31),date(2026,12,5)]:
+    def test_monthly_report_sunday_only(self):
+        for day in [date(2026,10,4),date(2026,11,1),date(2026,12,6)]:
             self.assertTrue(roadmap.monthly_report_due(at(day,0)))
-        for day in [date(2026,11,28),date(2026,12,1),date(2026,12,6)]:
+        for day in [date(2026,11,29),date(2026,12,1),date(2026,12,5)]:
             self.assertFalse(roadmap.monthly_report_due(at(day,0)))
+
+    def test_sunday_batch_and_dst_slots(self):
+        from datetime import datetime, timezone
+        for day, hour in [('2026-03-08',5),('2026-07-05',4),
+                          ('2026-11-01',4),('2026-12-06',5)]:
+            sunday = date.fromisoformat(day)
+            now = datetime.combine(sunday, datetime.min.time(), timezone.utc).replace(hour=hour+2)
+            reports = roadmap.scheduled_reports(now, f'0 {hour} * * 0')
+            self.assertEqual([d for mode,d in reports if mode=='daily'],
+                             [(sunday+timedelta(days=i)).isoformat() for i in range(1,6)])
+            self.assertEqual(sum(mode=='monthly' for mode,d in reports),
+                             int(roadmap.month_anchor(sunday).date()==sunday))
+            self.assertEqual(reports, roadmap.scheduled_reports(now, f'15 {hour} * * 0'))
+            self.assertEqual(roadmap.scheduled_reports(now, f'0 {9-hour} * * 0'), [])
+
+    def test_caption_cycle_ranges(self):
+        self.assertIn('06 Dec 2026 18:00 – 03 Jan 2027 18:00',
+                      roadmap_caption('monthly',date(2026,12,6)))
+        self.assertIn('MC X Week',roadmap_caption('weekly',date(2026,11,29)))
+        self.assertTrue(roadmap_caption('daily',date(2026,12,4)).startswith('Friday ('))
 
     def test_dynamic_skip_examples_and_table(self):
         base = {'4Y':4,'3M':2,'MC':4,'WC':1,'DC':3,'90m':2}
