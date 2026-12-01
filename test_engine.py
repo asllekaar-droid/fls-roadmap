@@ -111,7 +111,7 @@ class TimeEngineTests(unittest.TestCase):
         self.assertIn('06 Dec 2026 – 03 Jan 2027',
                       roadmap_caption('monthly',date(2026,12,6)))
         self.assertIn('MC X Week',roadmap_caption('weekly',date(2026,11,29)))
-        self.assertTrue(roadmap_caption('daily',date(2026,12,4)).startswith('Friday ('))
+        self.assertTrue(roadmap_caption('daily',date(2026,12,4)).startswith('<b>Friday</b> ('))
 
     def test_dynamic_skip_examples_and_table(self):
         base = {'4Y':4,'3M':2,'MC':4,'WC':1,'DC':3,'90m':2}
