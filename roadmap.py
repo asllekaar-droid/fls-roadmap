@@ -253,7 +253,7 @@ class Canvas:
                    (fmt(start),18,NAVY,False),(fmt(item.get('end',start+timedelta(hours=hours))),18,NAVY,False)]
             offsets=[-110,-64,-15,24,58,88,115]
         lines = [line for line in lines
-                 if line[0] not in ('S3', 'S6', 'S9') and ' + ' not in line[0]]
+                 if line[0] not in ('S3', 'S6', 'S9') and ' = ' not in line[0]]
         offsets = ([-105, -35, 15, 75, 110] if r > 220
                    else [-85, -25, 15, 65, 95])
         if not status:
