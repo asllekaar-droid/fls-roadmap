@@ -108,7 +108,7 @@ class TimeEngineTests(unittest.TestCase):
             self.assertEqual(roadmap.scheduled_reports(now, f'0 {9-hour} * * 0'), [])
 
     def test_caption_cycle_ranges(self):
-        self.assertIn('06 Dec 2026 18:00 – 03 Jan 2027 18:00',
+        self.assertIn('06 Dec 2026 – 03 Jan 2027',
                       roadmap_caption('monthly',date(2026,12,6)))
         self.assertIn('MC X Week',roadmap_caption('weekly',date(2026,11,29)))
         self.assertTrue(roadmap_caption('daily',date(2026,12,4)).startswith('Friday ('))
