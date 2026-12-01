@@ -56,9 +56,30 @@ def active_month_anchor(st):
 
 
 def monthly_report_due(local):
-    upcoming = local.date() + timedelta(days=1)
-    return (local.weekday() == 5 and local.hour == 0
-            and month_anchor(upcoming).date() == upcoming)
+    local = local.astimezone(NY)
+    return (local.weekday() == 6 and local.hour == 0
+            and month_anchor(local.date()).date() == local.date())
+
+
+
+def scheduled_reports(now, cron):
+    """Recover the nominal Sunday slot even when GitHub starts it late."""
+    from datetime import timezone
+    now = now.astimezone(timezone.utc)
+    minute, hour = map(int, cron.split()[:2])
+    nominal = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if nominal > now:
+        nominal -= timedelta(days=1)
+    while nominal.weekday() != 6:
+        nominal -= timedelta(days=1)
+    local = nominal.astimezone(NY)
+    if local.weekday() != 6 or local.hour != 0:
+        return []  # Inactive DST slot.
+    day = local.date()
+    reports = [('monthly', day.isoformat())] if monthly_report_due(local) else []
+    reports.append(('weekly', day.isoformat()))
+    reports.extend(('daily', (day + timedelta(days=i)).isoformat()) for i in range(1, 6))
+    return reports
 
 
 def quarters(st):
@@ -157,55 +178,26 @@ def context_sentence(item, parent):
 
 
 def roadmap_caption(mode, day):
-    weekdays = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه']
-    closing = 'زمان مشخص است؛ برای استفاده باید با سطوح کلیدی و پروفایل QT ترکیب شود.'
-    if mode == 'daily':
-        root, rows = day_data(day)
-        mc = mc_context(root['start'])
-        if not window_status(mc) and not window_status(root):
-            context = ('چرخه‌های (MC) و (WC) از نظر SXn مهم نیستند؛ بنابراین در این نقشه، '
-                       '(MC) کاندید تشکیل سقف و کف ماه و (WC) کاندید تشکیل سقف و کف (MC) نیست.')
-        else:
-            context = context_sentence(mc, 'ماه') + '\n' + context_sentence(root, '(MC)')
-        candidates = [cycle_label(row) for row in rows if window_status(row)]
-        attention = ('کاندیدهای تشکیل سقف یا کف روز:\n' + ' | '.join(candidates)
-                     if candidates else 'در سطح (DC)، کاندیدی از نظر SXn مشخص نشده است.')
-        body = [f'توجه — چرخهٔ روز {weekdays[day.weekday()]}', context, attention,
-                'داخل هر (DC)، کوارترهای مشخص‌شدهٔ ۹۰ دقیقه‌ای را برای تشکیل سقف و کف همان (DC) زیر نظر بگیر.']
+    def date_range(start, end):
+        return start.strftime('%d %b %Y %H:%M') + ' – ' + end.strftime('%d %b %Y %H:%M')
+
+    if mode == 'monthly':
+        start = month_anchor(day)
+        if start.date() < day:
+            start = next_month_anchor(start)
+        title = 'High Low Month'
+        period = date_range(start, next_month_anchor(start))
     elif mode == 'weekly':
         sunday = day + timedelta(days=(6-day.weekday()) % 7)
         start = at(sunday)
-        mc = mc_context(start)
-        candidates = []
-        previous = state('WC', start - timedelta(days=3))
-        for i in range(5):
-            wc = state('WC', start + timedelta(days=i))
-            wc['next_only'] = False
-            if window_status(wc):
-                candidates.append(cycle_label(wc))
-            previous = wc
-        attention = ('کاندیدهای تشکیل سقف یا کف (MC):\n' + ' | '.join(candidates)
-                     if candidates else 'در سطح (WC)، کاندیدی از نظر SXn مشخص نشده است.')
-        body = ['توجه — برنامه زمانی هفتگی', context_sentence(mc, 'ماه'), attention,
-                'داخل هر (WC)، کوارترهای مشخص‌شدهٔ (DC) را برای تشکیل سقف و کف همان (WC) زیر نظر بگیر.']
+        q = quarters(start)['MC']
+        title = f"MC {'Q'+str(q) if q else 'X'} Week"
+        end = min(start + timedelta(days=7), next_month_anchor(active_month_anchor(start)))
+        period = date_range(start, end)
     else:
-        anchor = month_anchor(day)
-        if anchor.date() < day:
-            anchor = month_anchor((day.replace(day=28) + timedelta(days=4)).replace(day=1))
-        yearly = state('3M', anchor)
-        yearly['start'] = at(date(anchor.year, ((anchor.month-1)//3)*3+1, 1), 0)
-        candidates = [mc_context(anchor + timedelta(weeks=i)) for i in range(4)]
-        candidates = [cycle_label(item) for item in candidates if window_status(item)]
-        context = ('چرخهٔ سه‌ماهه (Yearly / 3Months) از نظر SXn مهم است.' if yearly['s']
-                   else 'چرخهٔ سه‌ماهه (Yearly / 3Months) از نظر SXn مهم نیست.')
-        attention = ('کاندیدهای تشکیل سقف یا کف ماه:\n' + ' | '.join(candidates)
-                     if candidates else 'در سطح (MC)، کاندیدی از نظر SXn مشخص نشده است.')
-        body = ['توجه — نقشهٔ سه‌ماهه و ماهانه', context, attention,
-                'داخل هر (MC)، کوارترهای مشخص‌شدهٔ (WC) را برای تشکیل سقف و کف همان (MC) زیر نظر بگیر.']
-    caption = '\n\n'.join(body + [closing, 'همهٔ ساعت‌های تصویر به وقت نیویورک است.'])
-    if len(caption.encode('utf-16-le')) // 2 > 1024:
-        raise ValueError('Roadmap caption exceeds Telegram photo caption limit.')
-    return caption
+        title = day.strftime('%A')
+        period = date_range(at(day-timedelta(days=1)), at(day))
+    return f'{title} ({period})\n\nNew York time\nFLSTrade'
 
 
 class Canvas:
