@@ -178,8 +178,9 @@ def context_sentence(item, parent):
 
 
 def roadmap_caption(mode, day):
-    def date_range(start, end):
-        return start.strftime('%d %b %Y %H:%M') + ' – ' + end.strftime('%d %b %Y %H:%M')
+    def date_range(start, end, include_time=False):
+        fmt = '%d %b %Y %H:%M' if include_time else '%d %b %Y'
+        return start.strftime(fmt) + ' – ' + end.strftime(fmt)
 
     if mode == 'monthly':
         start = month_anchor(day)
@@ -196,7 +197,7 @@ def roadmap_caption(mode, day):
         period = date_range(start, end)
     else:
         title = day.strftime('%A')
-        period = date_range(at(day-timedelta(days=1)), at(day))
+        period = date_range(at(day-timedelta(days=1)), at(day), include_time=True)
     return f'{title} ({period})\n\nNew York time\nFLSTrade'
 
 
