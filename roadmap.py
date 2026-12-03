@@ -40,25 +40,42 @@ def at(day, hour=18):
 
 
 def month_anchor(day):
+    """Open the week of the first Monday of the requested calendar month."""
     first = day.replace(day=1)
-    return at(first + timedelta(days=(6-first.weekday()) % 7))
+    monday = first + timedelta(days=(-first.weekday()) % 7)
+    return at(monday - timedelta(days=1))
+
+
+def mc_month(anchor):
+    """The month belongs to the opening week's Monday, not its Sunday."""
+    return (anchor.date() + timedelta(days=1)).replace(day=1)
 
 
 def next_month_anchor(anchor):
-    return month_anchor((anchor.date().replace(day=28) + timedelta(days=4)).replace(day=1))
+    return month_anchor(mc_month(anchor) + timedelta(days=32))
 
 
 def active_month_anchor(st):
-    anchor = month_anchor(st.date())
+    st = st.astimezone(NY)
+    # On a month-end Sunday, the upcoming Monday can start next month's MC.
+    candidate = st.date() + timedelta(days=1)
+    anchor = month_anchor(candidate)
     if st < anchor:
-        anchor = month_anchor(st.date().replace(day=1) - timedelta(days=1))
+        anchor = month_anchor(candidate.replace(day=1) - timedelta(days=1))
     return anchor
+
+
+def monthly_report_anchor(day):
+    """Resolve the same upcoming Q1 open for the caption and image."""
+    anchor = active_month_anchor(at(day))
+    return anchor if anchor.date() == day else next_month_anchor(anchor)
 
 
 def monthly_report_due(local):
     local = local.astimezone(NY)
-    return (local.weekday() == 6 and local.hour == 0
-            and month_anchor(local.date()).date() == local.date())
+    day = local.date()
+    return (day.weekday() == 6 and local.hour == 0
+            and active_month_anchor(at(day)).date() == day)
 
 
 
@@ -83,20 +100,17 @@ def scheduled_reports(now, cron):
 
 
 def quarters(st):
+    st = st.astimezone(NY)
     year = st.year
     fy = (year-2023) % 4 + 1
     sy = ((year-2019)//4) % 4 + 1
     yearly = (st.month-1)//3 + 1
     anchor = active_month_anchor(st)
     week = (st.date()-anchor.date()).days//7
-    # User-approved MC anchor: first Sunday of the month at 18:00 New York.
-    if st < anchor:
-        mc = 0
-    else:
-        boundary = anchor + timedelta(weeks=week)
-        if st < boundary:
-            week -= 1
-        mc = week+1 if 0 <= week <= 3 else 0
+    boundary = anchor + timedelta(weeks=week)
+    if st < boundary:
+        week -= 1
+    mc = week+1 if 0 <= week <= 3 else 0
     trading = st.date() + timedelta(days=st.hour >= 18)
     wc = trading.weekday()+1 if trading.weekday() < 4 else 0
     dc = ((st.hour-18) % 24)//6 + 1
@@ -163,7 +177,7 @@ def mc_context(st):
         item['start'] = active_month_anchor(st) + timedelta(weeks=item['q'] - 1)
     else:
         anchor = active_month_anchor(st)
-        # X starts either at the month boundary or after the fourth MC week.
+        # A fifth Monday belongs to MC X of its own month.
         item['start'] = anchor + timedelta(weeks=4)
     item['end'] = min(item['start'] + timedelta(days=7), next_month_anchor(active_month_anchor(st)))
     return item
@@ -183,9 +197,7 @@ def roadmap_caption(mode, day):
         return start.strftime(fmt) + ' – ' + end.strftime(fmt)
 
     if mode == 'monthly':
-        start = month_anchor(day)
-        if start.date() < day:
-            start = next_month_anchor(start)
+        start = monthly_report_anchor(day)
         title = 'High Low Month'
         period = date_range(start, next_month_anchor(start))
     elif mode == 'weekly':
@@ -353,16 +365,12 @@ def weekly(day,path):
 
 
 def monthly(day,path):
-    anchor=month_anchor(day)
-    if anchor.date()<day:
-        nxt=(day.replace(day=28)+timedelta(days=4)).replace(day=1)
-        anchor=month_anchor(nxt)
+    anchor=monthly_report_anchor(day)
     groups=[]
     for mq in range(1,5):
         ms=anchor+timedelta(weeks=mq-1)
         mc=state('MC',ms)
         mc['end']=min(ms+timedelta(days=7),next_month_anchor(anchor))
-        # A short month can truncate its last nominal week; evaluate actual time states.
         wc_hits=[]
         week_start=ms.date()
         prev=None
@@ -384,7 +392,7 @@ def monthly(day,path):
     heights=[max(355,len(hits)*205+60) for _,hits in groups]
     height=570+sum(heights)
     c=Canvas(height)
-    c.header('MONTHLY ROADMAP / '+anchor.strftime('%B %Y').upper(),fmt(anchor)+' → '+fmt(next_month_anchor(anchor))+' | NEW YORK | 3M → MC → IMPORTANT WC')
+    c.header('MONTHLY ROADMAP / '+mc_month(anchor).strftime('%B %Y').upper(),fmt(anchor)+' → '+fmt(next_month_anchor(anchor))+' | NEW YORK | 3M → MC → IMPORTANT WC')
     c.circle(350,height//2,245,root,title=f"Yearly / 3M Q{root['q']}")
     y=370
     for (mc,hits),rh in zip(groups,heights):

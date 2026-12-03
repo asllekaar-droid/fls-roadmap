@@ -55,7 +55,10 @@ class TimeEngineTests(unittest.TestCase):
         self.assertEqual(quarters(at(date(2026,10,4))-timedelta(seconds=1))['MC'],4)
         self.assertEqual(quarters(at(date(2026,10,4)))['MC'],1)
         self.assertEqual(quarters(at(date(2026,10,11)))['MC'],2)
-        self.assertEqual(month_anchor(date(2026,6,1)),at(date(2026,6,7)))
+        self.assertEqual(month_anchor(date(2026,6,1)),at(date(2026,5,31)))
+        self.assertEqual(quarters(at(date(2026,5,31))-timedelta(seconds=1))['MC'],4)
+        self.assertEqual(quarters(at(date(2026,5,31)))['MC'],1)
+        self.assertEqual(roadmap.next_month_anchor(at(date(2026,5,31))),at(date(2026,7,5)))
     def test_monday_mc3_sunday_boundary(self):
         boundary = at(date(2026,10,18))
         self.assertEqual(quarters(boundary-timedelta(seconds=1))['MC'],2)
@@ -79,8 +82,8 @@ class TimeEngineTests(unittest.TestCase):
             self.assertEqual([r['q'] for r in rows],[1,2,3,4])
 
     def test_month_runs_until_next_q1_including_x(self):
-        self.assertEqual(roadmap.active_month_anchor(at(date(2026,7,1))),at(date(2026,6,7)))
-        self.assertEqual(quarters(at(date(2026,7,1)))['MC'],4)
+        self.assertEqual(roadmap.active_month_anchor(at(date(2026,7,1))),at(date(2026,5,31)))
+        self.assertEqual(quarters(at(date(2026,7,1)))['MC'],0)
         self.assertEqual(quarters(at(date(2026,7,5)))['MC'],1)
         self.assertEqual(quarters(at(date(2026,11,29)))['MC'],0)
         self.assertEqual(quarters(at(date(2026,12,1)))['MC'],0)
@@ -88,29 +91,59 @@ class TimeEngineTests(unittest.TestCase):
         self.assertEqual(quarters(at(date(2026,12,6)))['MC'],1)
 
     def test_monthly_report_sunday_only(self):
-        for day in [date(2026,10,4),date(2026,11,1),date(2026,12,6)]:
+        for day in [date(2026,5,31),date(2026,10,4),date(2026,11,1),date(2026,12,6),date(2027,1,31)]:
             self.assertTrue(roadmap.monthly_report_due(at(day,0)))
-        for day in [date(2026,11,29),date(2026,12,1),date(2026,12,5)]:
+        for day in [date(2026,6,7),date(2026,11,29),date(2026,12,1),date(2026,12,5),date(2027,2,7)]:
             self.assertFalse(roadmap.monthly_report_due(at(day,0)))
 
     def test_sunday_batch_and_dst_slots(self):
         from datetime import datetime, timezone
-        for day, hour in [('2026-03-08',5),('2026-07-05',4),
-                          ('2026-11-01',4),('2026-12-06',5)]:
+        for day, hour, monthly in [('2026-03-08',5,False),('2026-05-31',4,True),
+                                   ('2026-06-07',4,False),('2026-07-05',4,True),
+                                   ('2026-11-01',4,True),('2026-12-06',5,True),
+                                   ('2027-01-31',5,True),('2027-02-07',5,False)]:
             sunday = date.fromisoformat(day)
             now = datetime.combine(sunday, datetime.min.time(), timezone.utc).replace(hour=hour+2)
             reports = roadmap.scheduled_reports(now, f'0 {hour} * * 0')
             self.assertEqual([d for mode,d in reports if mode=='daily'],
                              [(sunday+timedelta(days=i)).isoformat() for i in range(1,6)])
             self.assertEqual(sum(mode=='monthly' for mode,d in reports),
-                             int(roadmap.month_anchor(sunday).date()==sunday))
+                             int(monthly))
             self.assertEqual(reports, roadmap.scheduled_reports(now, f'15 {hour} * * 0'))
             self.assertEqual(roadmap.scheduled_reports(now, f'0 {9-hour} * * 0'), [])
+
+    def test_monday_owned_mc_matches_all_sunday_boundaries(self):
+        day = date(2026,1,4)
+        while day < date(2031,1,1):
+            with self.subTest(sunday=day):
+                monday = day + timedelta(days=1)
+                ordinal = (monday.day - 1) // 7 + 1
+                expected = ordinal if ordinal <= 4 else 0
+                start = at(day)
+                self.assertEqual(quarters(start)['MC'], expected)
+                self.assertEqual(quarters(start + timedelta(days=4))['MC'], expected)
+                self.assertEqual(roadmap.monthly_report_due(at(day,0)), ordinal == 1)
+                self.assertEqual(mc_context(start)['start'], start)
+                self.assertEqual(mc_context(start)['end'], start + timedelta(days=7))
+            day += timedelta(days=7)
+
+    def test_monthly_render_uses_monday_month(self):
+        for day in [date(2027,1,31), date(2027,1,25)]:
+            with self.subTest(report_date=day), patch.object(roadmap,'Canvas') as canvas:
+                canvas.return_value.h=2000
+                roadmap.monthly(day,'unused.png')
+                title, period = canvas.return_value.header.call_args.args
+                self.assertEqual(title,'MONTHLY ROADMAP / FEBRUARY 2027')
+                self.assertTrue(period.startswith('31 JAN 18:00 → 28 FEB 18:00'))
+                self.assertIn('31 Jan 2027 – 28 Feb 2027', roadmap_caption('monthly',day))
 
     def test_caption_cycle_ranges(self):
         self.assertIn('06 Dec 2026 – 03 Jan 2027',
                       roadmap_caption('monthly',date(2026,12,6)))
         self.assertIn('MC X Week',roadmap_caption('weekly',date(2026,11,29)))
+        caption = roadmap_caption('weekly',date(2027,1,31))
+        self.assertIn('MC Q1 Week',caption)
+        self.assertIn('31 Jan 2027 – 07 Feb 2027',caption)
         self.assertTrue(roadmap_caption('daily',date(2026,12,4)).startswith('<b>Friday</b> ('))
 
     def test_dynamic_skip_examples_and_table(self):
