@@ -6,6 +6,24 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import zipfile
+from functools import lru_cache
+
+
+@lru_cache(maxsize=256)
+def receipt_archive(url, token):
+    # Cache only successful reads within this process; never cache failures.
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
+    with requests.Session() as session:
+        session.mount('https://', HTTPAdapter(max_retries=Retry(
+            total=3, backoff_factor=0.5, status_forcelist=[429,500,502,503,504],
+            allowed_methods=['GET'], respect_retry_after_header=True)))
+        response=session.get(url, headers={'Authorization': f'Bearer {token}',
+                            'Accept': 'application/vnd.github+json'}, timeout=(15,60))
+        response.raise_for_status()
+        return response.content
+
 
 CHANNEL_ID = -1003705572727
 ARTIFACT_NAME = 'FLS-QT-Delivery-Receipts'
@@ -31,9 +49,8 @@ def find_receipt(report, digest, expected_chat_id=CHANNEL_ID):
         for artifact in response.json()['artifacts']:
             if artifact.get('expired') or artifact['created_at'] < cutoff:
                 continue
-            archive = requests.get(artifact['archive_download_url'], headers=headers, timeout=(15, 60))
-            archive.raise_for_status()
-            with zipfile.ZipFile(io.BytesIO(archive.content)) as bundle:
+            archive = receipt_archive(artifact['archive_download_url'], token)
+            with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
                 for name in bundle.namelist():
                     if name.endswith('.receipt.json'):
                         receipt = json.loads(bundle.read(name))
