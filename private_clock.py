@@ -321,6 +321,7 @@ def main():
     p.add_argument('--date');p.add_argument('--send',action='store_true')
     p.add_argument('--scheduled',action='store_true');p.add_argument('--output-dir',default='output')
     p.add_argument('--test-week',action='store_true')
+    p.add_argument('--full-week',action='store_true')
     args=p.parse_args()
     day=(date.fromisoformat(args.date) if args.date else
          scheduled_date(datetime.now(timezone.utc)) if args.scheduled else datetime.now(TEHRAN).date())
@@ -330,8 +331,17 @@ def main():
         if day.weekday()!=0:
             raise SystemExit('Test week date must be a Monday.')
         specs=[report_specs(day-timedelta(days=1))[-1]]+specs
-    for spec in specs:
-        path=Path(args.output_dir)/f"FLS_private_{spec['key']}_{day.isoformat()}.png"
+    dated_specs=[(day,spec) for spec in specs]
+    if args.full_week:
+        if day.weekday()!=0:
+            raise SystemExit('Full week date must be a Monday.')
+        sunday=day-timedelta(days=1)
+        dated_specs=[(sunday,report_specs(sunday)[-1])]
+        for offset in range(5):
+            report_day=day+timedelta(days=offset)
+            dated_specs.extend((report_day,spec) for spec in report_specs(report_day))
+    for report_day,spec in dated_specs:
+        path=Path(args.output_dir)/f"FLS_private_{spec['key']}_{report_day.isoformat()}.png"
         render(spec,path)
         print('Generated:',path)
         if args.send:
