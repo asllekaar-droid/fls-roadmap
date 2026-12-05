@@ -1,11 +1,6 @@
 name: FLS Private Vision Clocks
 
 on:
-  schedule:
-    # 06:00 Asia/Tehran = 02:30 UTC, every day, independent of New York DST.
-    - cron: '30 2 * * *'
-    # Receipt-based check and recovery 10 minutes after the 06:00 Tehran send.
-    - cron: '40 2 * * *'
   workflow_dispatch:
     inputs:
       report_date:
@@ -35,6 +30,8 @@ concurrency:
 
 jobs:
   clocks:
+    # Private delivery paused at the owner's request, including manual runs.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
